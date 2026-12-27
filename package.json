@@ -1,0 +1,43 @@
+{
+  "name": "zist",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "A research sandbox for watching how language models behave when they live in a simulated world and nobody tells them how",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "keywords": [
+    "llm",
+    "behavior",
+    "research",
+    "agents",
+    "simulation",
+    "artificial-life",
+    "threejs",
+    "ollama"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "bench": "node src/bench.js",
+    "log": "node src/log.js",
+    "test": "node --test \"test/*.test.js\"",
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "optionalDependencies": {
+    "@github/copilot-sdk": "1.0.34"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sklegend1/zist.git"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
+  },
+  "author": "Sohrab Kheirkhah (https://github.com/sklegend1)"
+}

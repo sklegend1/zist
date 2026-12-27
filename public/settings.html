@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zist settings</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg: #10201f; --line: #2a4341; --ink: #eef3ec; --dim: #a2b7b1; --fire: #f0a04b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  h1 { font-size: 26px; margin: 0; }
+  h2 { font-size: 18px; margin: 34px 0 4px; }
+  p { margin: 0 0 12px; color: var(--dim); }
+  button, .button, select, input { font: inherit; color: var(--ink); background: #1f3836; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; text-decoration: none; }
+  button, .button { cursor: pointer; white-space: nowrap; } button:hover, .button:hover { background: #294845; }
+  button:disabled { opacity: .6; cursor: default; }
+  .main { background: var(--fire); color: #1c1206; border-color: var(--fire); } .main:hover { background: #ffb765; }
+  .danger { border-color: #a5493c; } .danger.sure { background: #a5493c; }
+  :focus-visible { outline: 2px solid var(--fire); outline-offset: 2px; }
+  .row { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 10px; align-items: center; margin: 10px 0; }
+  .row > input, .row > select { width: 100%; }
+  .mind { grid-template-columns: 110px minmax(0, 1fr) auto auto; } a { color: var(--fire); }
+  .note { grid-column: 2 / -1; font-size: 14px; color: var(--dim); overflow-wrap: anywhere; } .note:empty { display: none; }
+  .good { color: #8fd19a; } .bad { color: #f09a86; }
+  .check { display: flex; gap: 8px; align-items: center; } .check input { width: auto; }
+  .bar { display: flex; gap: 12px; align-items: center; margin-top: 24px; flex-wrap: wrap; }
+  @media (max-width: 560px) { .row { grid-template-columns: minmax(0, 1fr) auto; } .row > label { grid-column: 1 / -1; } .note { grid-column: 1 / -1; } .mind { grid-template-columns: 1fr auto auto; } .mind > input:first-child { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Settings</h1><a class="button" href="/">Back to the island</a></header>
+  <form id="form">
+    <h2>Connections</h2>
+    <p>Any OpenAI-compatible service works. The key is stored only in this project's <code>.env</code> file.</p>
+    <div class="row"><label for="api">Service URL</label><input id="api" spellcheck="false" placeholder="http://localhost:11434/v1"></div>
+    <div class="row"><label for="key">Key</label><input id="key" type="password" autocomplete="off"><button type="button" id="show">Show</button><span class="note" id="keynote"></span></div>
+    <div class="row"><label for="ollama">Ollama URL</label><input id="ollama" spellcheck="false"></div>
+    <div class="row"><label for="colibri">Colibri URL</label><input id="colibri" spellcheck="false" placeholder="http://127.0.0.1:8000/v1"></div>
+
+    <h2>GitHub Copilot</h2>
+    <p>Uses your own Copilot subscription through GitHub's official SDK. Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">fine-grained token</a> and give it “Copilot Requests” under Account permissions.</p>
+    <div class="row"><label for="github">GitHub token</label><input id="github" type="password" autocomplete="off"><button type="button" id="check">Check</button><span class="note" id="ghnote"></span></div>
+    <p>Every decision is one request from your Copilot quota, and a round can take several hundred. Once saved, its models are listed with the prefix <code>copilot/</code>.</p>
+
+    <h2>Minds</h2>
+    <p>An empty row means nobody lives there; name a model to add a third or fourth creature. The first field is the creature's name, one English word, known only to itself. <code>rules</code> and <code>random</code> need no model. Changing the model, world, name or sex of someone on the island starts again from day one.</p>
+    <div id="minds"></div>
+    <datalist id="models"></datalist>
+    <label class="check"><input type="checkbox" id="free" checked> Suggest only models marked free</label>
+    <p id="found"></p>
+    <div class="row"><label for="seed">World</label><input id="seed" type="number" min="1" max="999999"></div>
+    <div class="bar"><button class="main" type="submit">Save</button><span id="saved" role="status"></span></div>
+  </form>
+
+  <h2>Voices</h2>
+  <p>Saved at once, in this browser only.</p>
+  <p id="mute" class="bad" hidden>This browser does not play speech. Open this page in Chrome or Edge.</p>
+  <div id="voices"></div>
+
+  <h2>Start over</h2>
+  <p id="past"></p>
+  <div class="row"><span>Inheritance</span><span>Forgets instincts and parents' words. The generation number stays and the current generation starts from day one.</span><button class="danger" data-reset="memories">Erase inheritance</button></div>
+  <div class="row"><span>Generations</span><span>Erases inheritance and history; everything starts from generation one.</span><button class="danger" data-reset="generations">Back to generation 1</button></div>
+  <p>Both leave a copy in <code>data/backup</code>, and the database log is never erased.</p>
+  <p id="did" role="status"></p>
+</main>
+<script type="module">
+import * as voice from '/voice.js';
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const SLOTS = [0, 1, 2, 3];
+const num = (n) => Number(n).toLocaleString('en');
+const api = async (path, body) => {
+  try {
+    const r = await fetch(path, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    return await r.json();
+  } catch { return { error: 'The zist server does not answer.' }; }
+};
+const say = (node, text, good) => { node.textContent = text; node.className = `${node.classList.contains('note') ? 'note ' : ''}${good ? 'good' : 'bad'}`; };
+
+const minds = SLOTS.map((i) => {
+  const name = el('input', { id: `name-${i}`, spellcheck: false, maxLength: 15 });
+  name.setAttribute('aria-label', `Name of creature ${num(i + 1)}`);
+  const input = el('input', { id: `mind-${i}`, spellcheck: false, placeholder: i > 1 ? 'optional' : '' });
+  input.setAttribute('list', 'models');
+  input.setAttribute('aria-label', `Model of creature ${num(i + 1)}`);
+  const test = el('button', { type: 'button', textContent: 'Test' }), note = el('span', { className: 'note' });
+  test.onclick = async () => {
+    const model = input.value.trim();
+    if (!model) return say(note, 'Name a model first.', false);
+    if (['rules', 'random'].includes(model)) return say(note, 'This one needs no model.', true);
+    test.disabled = true;
+    note.className = 'note';
+    note.textContent = 'Testing with the saved connection…';
+    const r = await api('/api/test', { model });
+    test.disabled = false;
+    say(note, r.ok ? `Answered in ${num((r.ms / 1000).toFixed(1))} seconds.` : r.error, r.ok);
+  };
+  const sex = el('select', { id: `sex-${i}` }, el('option', { value: 'female', textContent: 'female' }), el('option', { value: 'male', textContent: 'male' }));
+  sex.setAttribute('aria-label', `Sex of creature ${num(i + 1)}`);
+  $('minds').append(el('div', { className: 'row mind' }, name, input, sex, test, note));
+  Object.assign(input, { sex, called: name });
+  return input;
+});
+
+function fill(s) {
+  $('api').value = s.api;
+  $('ollama').value = s.ollama;
+  $('colibri').value = s.colibri;
+  $('key').value = '';
+  $('key').placeholder = s.keyHint ? `•••••••• ${s.keyHint}` : '';
+  $('keynote').textContent = s.keyHint ? 'A key is stored. Leave this empty to keep it.' : 'No key stored yet.';
+  $('github').value = '';
+  $('github').placeholder = s.githubHint ? `•••••••• ${s.githubHint}` : 'github_pat_…';
+  minds.forEach((m, i) => { m.value = s.minds[i] || ''; m.sex.value = s.sexes[i]; m.called.value = s.names[i]; voice.setSex(i, s.sexes[i]); });
+  showVoices();
+  $('seed').value = s.seed;
+  history(s);
+}
+function history(s) { $('past').textContent = `In this world, with these minds, ${s.generations ? `${num(s.generations)} generation${s.generations > 1 ? 's' : ''} ended` : 'no generation has ended yet'}${s.inherited ? ', and there is something inherited' : ''}.`; }
+let models = { remote: [], local: [], colibri: [] }, copilot = [];
+async function checkCopilot(quiet) {
+  const note = $('ghnote');
+  if (!quiet) { note.className = 'note'; note.textContent = 'Connecting to GitHub…'; }
+  const r = await api('/api/copilot');
+  copilot = (r.models || []).map((m) => m.id);
+  if (r.ok) say(note, `Connected${r.login ? ` as ${r.login}` : ''}, ${num(copilot.length)} models: ${r.models.map((m) => `${m.id.slice(8)}${m.cost === null ? '' : ` ×${m.cost}`}`).join(', ')}`, true);
+  else if (r.error || !quiet) say(note, r.error ? `Not connected: ${r.error}` : 'Enter a token and save it first.', false);
+  suggest();
+}
+$('check').onclick = () => checkCopilot(false);
+function suggest() {
+  const remote = $('free').checked ? models.remote.filter((m) => /free/i.test(m)) : models.remote;
+  const all = [...new Set([...copilot, ...models.local, ...models.colibri, ...remote, 'rules', 'random'])];
+  $('models').replaceChildren(...all.map((value) => el('option', { value })));
+  $('found').textContent = `${models.remote.length ? `${num(models.remote.length)} models at the service` : 'Service not reachable'}, ${models.local.length ? `${num(models.local.length)} in Ollama` : 'Ollama not reachable'}, ${models.colibri.length ? `${num(models.colibri.length)} in Colibri` : 'Colibri not reachable'}. Models that are not free may cost money. What a model says is its own and is not filtered; the developer is not responsible for it.`;
+}
+async function loadModels() { $('found').textContent = 'Fetching the list of models…'; const m = await api('/api/models'); models = m.error ? { remote: [], local: [], colibri: [] } : m; suggest(); }
+$('free').onchange = suggest;
+$('show').onclick = () => { const hidden = $('key').type === 'password'; $('key').type = hidden ? 'text' : 'password'; $('show').textContent = hidden ? 'Hide' : 'Show'; };
+$('form').onsubmit = async (e) => {
+  e.preventDefault();
+  // Someone left out in the middle closes the row, each keeping the sex chosen beside the model.
+  const order = [...minds].sort((a, b) => !a.value.trim() - !b.value.trim());
+  const r = await api('/api/settings', { api: $('api').value, ollama: $('ollama').value, colibri: $('colibri').value, key: $('key').value, github: $('github').value, sexes: order.map((m) => m.sex.value), names: order.map((m) => { const n = m.called.value.trim(); return n.slice(0, 1).toUpperCase() + n.slice(1).toLowerCase(); }), seed: Number($('seed').value), minds: minds.map((m) => m.value.trim()).filter(Boolean) });
+  if (r.error) return say($('saved'), r.error, false);
+  fill(r);
+  say($('saved'), 'Saved.', true);
+  loadModels();
+  if (r.githubHint) checkCopilot(true);
+};
+
+// Two clicks instead of a pop-up; the second must come within five seconds.
+for (const b of document.querySelectorAll('[data-reset]')) {
+  const label = b.textContent;
+  let timer = null;
+  const calm = () => { clearTimeout(timer); timer = null; b.textContent = label; b.classList.remove('sure'); };
+  b.onclick = async () => {
+    if (!timer) { b.textContent = 'Sure? Click again'; b.classList.add('sure'); timer = setTimeout(calm, 5000); return; }
+    calm();
+    const r = await api('/api/reset', { what: b.dataset.reset });
+    if (r.error) return say($('did'), r.error, false);
+    history(r);
+    say($('did'), b.dataset.reset === 'generations' ? 'Started from generation one.' : 'Inheritance erased; the generation starts from day one.', true);
+  };
+}
+
+function showVoices() {
+  const all = voice.voices();
+  $('voices').replaceChildren(...(all.length ? SLOTS.map((i) => {
+    const name = minds[i].called.value || num(i + 1), select = el('select', { id: `voice-${i}` }, ...all.map((v) => el('option', { value: v.name, textContent: v.localService ? v.name : `${v.name} (online)` })));
+    select.value = voice.chosen(i)?.name || '';
+    select.onchange = () => voice.choose(i, select.value);
+    const hear = el('button', { type: 'button', textContent: 'Listen', onclick: () => voice.speak(i, `I am ${name}. The fire is warm tonight.`, true) });
+    return el('div', { className: 'row' }, el('label', { htmlFor: select.id, textContent: name }), select, hear);
+  }) : [el('p', { textContent: 'This browser has no English voice.' })]));
+}
+showVoices();
+window.speechSynthesis?.addEventListener('voiceschanged', showVoices);
+addEventListener('voicechange', () => { $('mute').hidden = !voice.isMute(); });
+
+const now = await api('/api/settings');
+if (now.error) say($('saved'), now.error, false);
+else { fill(now); loadModels(); if (now.githubHint) checkCopilot(true); }
+</script>
+</body>
+</html>

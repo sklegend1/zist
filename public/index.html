@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zist</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg: #10201f; --panel: #162a29; --line: #2a4341; --ink: #eef3ec; --dim: #a2b7b1; --fire: #f0a04b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 0 minmax(0, 1fr); overflow: hidden; background: var(--bg); color: var(--ink); font: 14px/1.55 "Segoe UI", system-ui, sans-serif; }
+  #view { position: relative; overflow: hidden; min-width: 0; min-height: 0; }
+  canvas { display: block; }
+  body.open { grid-template-columns: 360px minmax(0, 1fr); }
+  aside { background: var(--panel); overflow-y: auto; min-width: 0; min-height: 0; visibility: hidden; }
+  .open aside { visibility: visible; padding: 18px; }
+  h1 { font-size: 24px; line-height: 1.3; margin: 0; }
+  h2 { font-size: 14px; margin: 22px 0 6px; color: var(--dim); font-weight: 600; }
+  .card { background: #1b3230; border-radius: 8px; padding: 12px 14px; margin-top: 12px; }
+  .card h2 { margin: 0 0 6px; color: var(--tint); font-size: 17px; }
+  .card.dead { opacity: .6; } .card p { margin: 6px 0; }
+  .thought { min-height: 2.9em; } .view { color: var(--dim); } .view:empty { display: none; }
+  summary { cursor: pointer; color: var(--dim); }
+  .event b { color: var(--tint); } .event.say b { color: var(--ink); background: #274441; border-radius: 6px; padding: 4px 8px; border-left: 3px solid var(--tint); }
+  .event.strike span, .event.bitten b, .event.snatch span, .event.died span { color: #f09a86; }
+  .gen { display: flex; align-items: flex-end; gap: 2px; height: 100%; } #lives .gen div { width: 12px; border-radius: 3px 3px 0 0; min-height: 3px; }
+  .tag { position: absolute; top: 0; left: 0; pointer-events: none; text-align: center; max-width: 240px; display: flex; flex-direction: column-reverse; align-items: center; }
+  .tag b { color: var(--tint); text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+  .tag span { background: #f7f4ea; color: #1d2622; border-radius: 10px; padding: 6px 12px; font-size: 14px; text-align: center; } .tag span:empty { display: none; }
+  .fill { height: 100%; width: 0; transition: width .2s; }
+  button, .button { text-decoration: none; }
+  button, .button, select, input { font: inherit; color: var(--ink); background: #1f3836; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
+  button, .button { cursor: pointer; } button:hover, .button:hover { background: #294845; }
+  button[aria-pressed=true] { background: var(--fire); color: #1c1206; border-color: var(--fire); }
+  :focus-visible { outline: 2px solid var(--fire); outline-offset: 2px; }
+  input { width: 76px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: 7px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  li:first-child { border-top: 0; }
+  .en { line-height: 1.45; }
+  .en b { display: block; font-weight: 600; } .en span { color: var(--dim); }
+  .empty { color: var(--dim); }
+  #lives { display: flex; align-items: flex-end; gap: 10px; height: 52px; overflow-x: auto; }
+  #lives .empty { align-self: flex-start; width: 100%; }
+  /* Over the island. It never blocks dragging the view, except on real controls. */
+  #top { position: absolute; inset: 12px 12px auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none; z-index: 1; }
+  #views { display: inline-flex; gap: 4px; margin: 6px auto 0; padding: 4px; border-radius: 8px; background: rgba(12,24,23,.76); pointer-events: auto; text-shadow: none; }
+  #views button { padding: 1px 11px; font-size: 13px; background: none; border-color: transparent; } #views button:hover { background: rgba(255,255,255,.14); } #views button.en { color: var(--tint); font-weight: 600; } #views button[aria-pressed=true] { background: var(--tint, var(--fire)); color: #14201f; }
+  #world { display: flex; flex-direction: column; align-items: center; }
+  .hud.mine > .name { box-shadow: inset 0 3px 0 var(--tint); }
+  .side { display: grid; gap: 10px; width: 230px; flex: 0 1 230px; min-width: 0; }
+  #world { text-align: center; text-shadow: 0 1px 4px #000, 0 0 2px #000; flex: 1; min-width: 0; }
+  #world h1 { font-size: 17px; } #world p { margin: 0; }
+  #status { display: inline-block; background: rgba(12,24,23,.85); padding: 4px 12px; border-radius: 6px; margin-top: 6px; text-shadow: none; } #status:empty { display: none; }
+  .hud { font: 13px/1.4 "Segoe UI", Tahoma, sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+  .hud > .name, .hud > .bars, .hud > .carry { background: rgba(12,24,23,.72); padding: 0 10px; display: block; text-shadow: none; }
+  .hud .name { color: var(--tint); font-size: 16px; padding-top: 6px; border-radius: 8px 8px 0 0; }
+  .bars { display: grid !important; gap: 3px; padding-top: 4px !important; }
+  .bar { display: grid; grid-template-columns: 60px 1fr; align-items: center; gap: 8px; }
+  .track { height: 7px; background: rgba(255,255,255,.14); border-radius: 4px; overflow: hidden; }
+  .bar.mood { pointer-events: auto; } .bar.mood .track { height: 5px; }
+  .bar.low span { color: #ff9a84; font-weight: 600; } .bar.low .track { outline: 1px solid #ff9a84; }
+  .hud .carry { color: var(--dim); white-space: pre-wrap; padding: 4px 10px 7px !important; border-radius: 0 0 8px 8px; }
+  .now { background: var(--tint); color: #14201f; font-weight: 600; text-shadow: none; border-radius: 6px; padding: 4px 10px; margin-top: 6px; overflow-wrap: anywhere; } .now:empty { display: none; }
+  .now.thinking { background: rgba(12,24,23,.72); color: var(--tint); }
+  .mind { margin-top: 6px; padding: 3px 10px; border-radius: 6px; color: #201030; font-weight: 600; text-shadow: none; background: linear-gradient(90deg, #ffb3d9, #c9b6ff, #a8ecff, #c8f7b0, #ffb3d9) 0 0 / 200% 100%; animation: drift 5s linear infinite; } .mind:empty { display: none; }
+  @keyframes drift { to { background-position: 200% 0; } }
+  .feed .dream { border-color: #c9b6ff; }
+  .hud.dead .bars, .hud.dead .carry { opacity: .5; } .hud.dead .now { background: #7d2a22; color: #fff; }
+  .idea { margin: 6px 0 0; padding: 6px 10px; background: rgba(247,244,234,.93); color: #26302c; border-radius: 10px; font-style: italic; text-shadow: none; overflow-wrap: anywhere; } .idea:empty, .no-thoughts .idea, .hud.dead .idea { display: none; }
+  .feed li { background: rgba(12,24,23,.74); border: 0; border-left: 3px solid #7f938e; border-radius: 0 5px 5px 0; padding: 3px 8px; margin-top: 4px; text-shadow: none; }
+  .feed .good { border-color: #7fc08a; } .feed .bad { border-color: #ff7d63; color: #ffc3b5; }
+  .feed li:nth-child(n+3) { color: #c3d0cb; } .count { margin-left: 6px; color: var(--dim); }
+  .feed .fresh { animation: arrive .35s ease-out; } @keyframes arrive { from { transform: translateY(-8px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .feed .fresh, .mind { animation: none; } }
+  #bottom { position: absolute; inset: auto 12px 12px; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 8px; pointer-events: none; z-index: 1; }
+  .controls, #resources { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; background: rgba(12,24,23,.76); border-radius: 10px; padding: 7px; pointer-events: auto; }
+  #resources { margin-right: auto; }
+  #resources button { width: 34px; height: 34px; padding: 5px; background: rgba(255,255,255,.07); border-color: transparent; } #resources button:hover { background: rgba(255,255,255,.18); } #resources button[aria-expanded=true] { border-color: currentColor; background: rgba(255,255,255,.16); }
+  #resources svg { display: block; width: 100%; height: 100%; }
+  [data-reset].sure { background: #a5493c; border-color: #a5493c; }
+  #tip { position: absolute; transform: translateX(-50%); width: 270px; max-width: calc(100% - 20px); background: #f7f4ea; color: #1d2622; border-radius: 10px; padding: 12px 14px; z-index: 4; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  #tip::after { content: ''; position: absolute; top: 100%; left: var(--arrow, 50%); margin-left: -8px; border: 8px solid transparent; border-top-color: #f7f4ea; }
+  #tip b { display: block; font: 600 13px "Segoe UI", Tahoma, sans-serif; color: #55615c; } #tip strong { display: block; font-size: 16px; } #tip p { margin: 4px 0 0; } #tip .dim { color: #55615c; font-size: 13px; } #tip .amount:empty { display: none; }
+  .effects { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; font: 600 12px "Segoe UI", Tahoma, sans-serif; } .effects span { background: #e4e0d2; color: #55615c; border-radius: 5px; padding: 2px 7px; } .effects .up { background: #cfe8c9; color: #1f5a27; } .effects .down { background: #f6cfc6; color: #8c2413; }
+  #log { max-height: 420px; overflow-y: auto; padding-inline-end: 12px; }
+  @media (max-width: 800px) {
+    body.open { grid-template-columns: 0 minmax(0, 1fr); }
+    .open aside { position: fixed; inset: 0 0 auto 0; bottom: 190px; z-index: 3; }
+  }
+  @media (max-width: 620px) {
+    #top { flex-wrap: wrap; gap: 6px; inset: 8px 8px auto; } #world { order: -1; flex: 0 0 100%; }
+    .side { flex: 1 1 0; width: auto; } .hud { font-size: 12px; } .bar { grid-template-columns: 56px 1fr; gap: 6px; } .feed li:nth-child(n+3) { display: none; }
+  }
+</style>
+</head>
+<body>
+<aside id="drawer">
+  <h2 style="margin-top: 0">Length of lives, by generation</h2><div id="lives"></div>
+  <div id="cards"></div>
+  <h2>Events and words</h2><ul id="log"></ul>
+</aside>
+<main id="view">
+  <div id="top">
+    <div class="side" id="left"></div>
+    <div id="world"><h1 id="title">zist</h1><p id="when">Connecting…</p><div id="views" role="group" aria-label="View"></div><div id="status" role="status"></div></div>
+    <div class="side" id="right"></div>
+  </div>
+  <div id="tip" role="dialog" aria-label="About this resource" hidden></div>
+  <div id="bottom">
+  <div id="resources" role="group" aria-label="What the island offers"></div>
+  <nav class="controls">
+    <button id="pause">Pause</button>
+    <button class="speed" data-s="1">1×</button><button class="speed" data-s="3">3×</button><button class="speed" data-s="10">10×</button>
+    <button data-reset="round">Restart generation</button><button data-reset="generations">Back to generation 1</button>
+    <button id="thoughts" title="Show what they think (key T)">Thoughts</button><button id="sound"></button><button id="more" aria-controls="drawer">Details</button><a class="button" href="/settings">Settings</a>
+  </nav>
+  </div>
+</main>
+<script type="importmap">{ "imports": { "three": "/three.module.js" } }</script>
+<script type="module" src="/main.js"></script>
+</body>
+</html>
